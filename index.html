@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Boundless Black 2 — Locke Tracker</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- Firebase SDK (Compat v10) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+</head>
+<body>
+  <!-- PANTALLA DE ACCESO A SALA -->
+  <div id="login-screen" class="centered-container">
+    <div class="card login-card">
+      <h1>⚡ Boundless Locke Hub</h1>
+      <p class="subtitle">Sincronización en tiempo real para Boundless Black 2</p>
+      <input type="text" id="input-player" placeholder="Tu nombre de entrenador" />
+      <input type="text" id="input-room" placeholder="Código de sala (ej. UNOVA2026)" />
+      <input type="password" id="input-pass" placeholder="Contraseña de la sala" />
+      <label class="checkbox-row">
+        <input type="checkbox" id="input-is-admin" /> Entrar / Crear como Administrador
+      </label>
+      <button id="btn-join" class="btn-primary">Entrar a la Sala</button>
+      <p id="login-error" class="error-text"></p>
+    </div>
+  </div>
+
+  <!-- PANEL PRINCIPAL DE LA SALA -->
+  <div id="app-screen" class="hidden">
+    <header class="topbar">
+      <div class="room-info">
+        <span class="badge-room">Sala: <strong id="display-room"></strong></span>
+        <span class="badge-coins">🪙 <strong id="display-coins">0</strong> monedas</span>
+        <span class="badge-extra">🎯 Capturas Extra: <strong id="display-extra">0</strong></span>
+      </div>
+      <nav class="tabs">
+        <button class="tab-btn active" data-tab="tab-teams">👥 Equipos</button>
+        <button class="tab-btn" data-tab="tab-tournament">🏆 Torneo</button>
+        <button class="tab-btn" data-tab="tab-roulette">🎡 Ruleta</button>
+        <button class="tab-btn admin-only hidden" data-tab="tab-admin">⚙️ Admin</button>
+      </nav>
+      <button id="btn-leave-room" class="btn-danger">Salir de la sala</button>
+    </header>
+
+    <!-- PESTAÑA 1: EQUIPOS DE JUGADORES -->
+    <main id="tab-teams" class="tab-content active">
+      <div class="section-header">
+        <h2>Entrenadores en la Sala</h2>
+        <span id="privacy-indicator" class="pill-info"></span>
+      </div>
+      <div id="players-grid" class="players-grid"></div>
+    </main>
+
+    <!-- PESTAÑA 2: TORNEO Y POKEPASTE -->
+    <main id="tab-tournament" class="tab-content hidden">
+      <div class="section-header">
+        <h2>Torneo del Locke</h2>
+        <div class="admin-only hidden">
+          <input type="number" id="tourney-reward" value="150" min="10" step="10" style="width:90px" />
+          <button id="btn-generate-bracket" class="btn-primary">Generar Bracket</button>
+        </div>
+      </div>
+      <div id="bracket-container" class="bracket-container"></div>
+    </main>
+
+    <!-- PESTAÑA 3: RULETA Y RECLAMO DE RECOMPENSAS -->
+    <main id="tab-roulette" class="tab-content hidden">
+      <div class="roulette-layout">
+        <div class="card wheel-box">
+          <h2>Ruleta de Recompensas</h2>
+          <p>Coste por tirada: <strong id="display-spin-cost">100</strong> 🪙</p>
+          <div class="wheel-wrapper">
+            <div class="wheel-pointer">▼</div>
+            <canvas id="wheel-canvas" width="360" height="360"></canvas>
+          </div>
+          <button id="btn-spin" class="btn-primary">¡Girar Ruleta!</button>
+          <p id="spin-result" class="highlight-text"></p>
+        </div>
+
+        <div class="card inventory-box">
+          <h2>🎒 Tus Recompensas Ganadas</h2>
+          <p class="subtitle">Al pulsar "Enviar al juego", tu app local modificará tu archivo .sav automáticamente.</p>
+          <ul id="inventory-list" class="inventory-list"></ul>
+        </div>
+      </div>
+    </main>
+
+    <!-- PESTAÑA 4: PANEL DE ADMINISTRADOR -->
+    <main id="tab-admin" class="tab-content hidden">
+      <div class="admin-grid">
+        <div class="card">
+          <h3>👁️ Visibilidad de Equipos</h3>
+          <p>Controla qué información ven los rivales sobre los Pokémon de cada jugador.</p>
+          <select id="admin-visibility-mode">
+            <option value="full">Completa (Nivel, Naturaleza, Habilidad, Objeto, Movimientos, IVs/EVs)</option>
+            <option value="species_only">Oculta (Solo especie/sprite del Pokémon, ideal para torneos)</option>
+          </select>
+          <button id="btn-save-visibility" class="btn-primary">Aplicar Visibilidad</button>
+        </div>
+
+        <div class="card">
+          <h3>🪙 Gestión de Monedas y Ruleta</h3>
+          <div class="row-gap">
+            <select id="admin-coin-player"></select>
+            <input type="number" id="admin-coin-amount" value="100" />
+            <button id="btn-give-coins" class="btn-primary">Dar/Quitar Monedas</button>
+          </div>
+          <hr />
+          <h4>Configurar Premios de la Ruleta</h4>
+          <label>Coste de tirada (monedas):</label>
+          <input type="number" id="admin-spin-cost" value="100" />
+          <div id="admin-prizes-editor"></div>
+          <button id="btn-add-prize" class="btn-secondary">+ Añadir Premio</button>
+          <button id="btn-save-prizes" class="btn-primary">Guardar Ruleta</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- MODAL PARA EXPORTAR POKEPASTE -->
+  <div id="pokepaste-modal" class="modal hidden">
+    <div class="modal-content">
+      <h3>📋 Formato Pokémon Showdown / Pokepaste</h3>
+      <textarea id="pokepaste-text" rows="16" readonly></textarea>
+      <div class="row-gap">
+        <button id="btn-copy-paste" class="btn-primary">Copiar al Portapapeles</button>
+        <button id="btn-close-modal" class="btn-secondary">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
